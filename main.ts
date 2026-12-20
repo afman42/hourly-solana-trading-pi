@@ -186,12 +186,16 @@ function buyOrders(state: BarsState, entering: string[], budget: number): OrderI
   if (entering.length === 0) return orders;
   const slice = budget / BigInt(entering.length);
   if (slice === 0n) return orders;
+  // No single symbol may take more than 40% of cash in one reply: a bad fill
+  // on one name must not be able to sink the book.
+  const cashCap = (budget * 4n) / 10n;
   let spent = 0n;
   for (const sym of entering) {
     if (spent >= budget) break;
     if (state.close(sym) === null) continue; // unpriced: a buy would be rejected
     const room = state.weightRoom(sym);
-    const size = slice < room ? slice : room;
+    let size = slice < room ? slice : room;
+    if (size > cashCap) size = cashCap;
     if (size <= 0n || size < minNotional) continue;
     orders.push({ side: 'buy', symbol: sym, notional_quote_units: size, max_slippage_bps: SLIPPAGE_BPS });
     spent += size;
